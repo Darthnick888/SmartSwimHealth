@@ -3,6 +3,13 @@
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import { createClient, isSupabaseConfigured } from "../../lib/supabase/client";
+import {
+  clearLocalEntries,
+  loadLocalEntries,
+  mergeLocalEntries,
+  requestPersistentStorage,
+  saveLocalEntries
+} from "../../lib/local-data";
 
 type JournalEntry = {
   id: string;
@@ -21,16 +28,37 @@ export default function RecoveryJournalPage() {
   const [mood, setMood] = useState("Good");
   const [notes, setNotes] = useState("");
   const [user, setUser] = useState<{ id: string } | null>(null);
+  const [ownerKey, setOwnerKey] = useState("device");
   const supabase = useMemo(() => (isSupabaseConfigured ? createClient() : null), []);
 
   useEffect(() => {
     async function loadEntries() {
-      if (!supabase) return;
-      const { data: userData } = await supabase.auth.getUser();
-      setUser(userData.user ? { id: userData.user.id } : null);
-      if (!userData.user) return;
-      const { data } = await supabase.from("recovery_entries").select("id,date,sleep,hydration,mood,notes").order("date", { ascending: false });
-      setEntries((data as JournalEntry[] | null) ?? []);
+      await requestPersistentStorage();
+      if (!supabase) {
+        setEntries(await loadLocalEntries<JournalEntry>("recovery_entries", "device"));
+        return;
+      }
+
+      try {
+        const { data: userData } = await supabase.auth.getUser();
+        const nextUser = userData.user ? { id: userData.user.id } : null;
+        const nextOwnerKey = nextUser?.id ?? "device";
+        setUser(nextUser);
+        setOwnerKey(nextOwnerKey);
+
+        const localEntries = await loadLocalEntries<JournalEntry>("recovery_entries", nextOwnerKey);
+        setEntries(localEntries);
+        if (!nextUser) return;
+
+        const { data } = await supabase.from("recovery_entries").select("id,date,sleep,hydration,mood,notes").order("date", { ascending: false });
+        const mergedEntries = mergeLocalEntries((data as JournalEntry[] | null) ?? [], localEntries);
+        setEntries(mergedEntries);
+        await saveLocalEntries("recovery_entries", nextOwnerKey, mergedEntries);
+      } catch {
+        setUser(null);
+        setOwnerKey("device");
+        setEntries(await loadLocalEntries<JournalEntry>("recovery_entries", "device"));
+      }
     }
     loadEntries();
   }, [supabase]);
@@ -41,10 +69,25 @@ export default function RecoveryJournalPage() {
     event.preventDefault();
     const sleepValue = sleep.trim();
     const hydrationValue = hydration.trim();
-    if (!sleepValue || !hydrationValue || !date || !user || !supabase) return;
+    if (!sleepValue || !hydrationValue || !date) return;
 
-    const { data } = await supabase.from("recovery_entries").insert({ user_id: user.id, date: new Date(date).toISOString(), sleep: sleepValue, hydration: hydrationValue, mood, notes }).select("id,date,sleep,hydration,mood,notes").single();
-    if (data) setEntries((current) => [data as JournalEntry, ...current]);
+    const localEntry: JournalEntry = {
+      id: typeof crypto !== "undefined" && crypto.randomUUID ? crypto.randomUUID() : `${Date.now()}`,
+      date: new Date(date).toISOString(),
+      sleep: sleepValue,
+      hydration: hydrationValue,
+      mood,
+      notes
+    };
+    let nextEntries = [localEntry, ...entries];
+
+    if (user && supabase) {
+      const { data } = await supabase.from("recovery_entries").insert({ user_id: user.id, date: new Date(date).toISOString(), sleep: sleepValue, hydration: hydrationValue, mood, notes }).select("id,date,sleep,hydration,mood,notes").single();
+      if (data) nextEntries = [data as JournalEntry, ...entries];
+    }
+
+    setEntries(nextEntries);
+    await saveLocalEntries("recovery_entries", ownerKey, nextEntries);
     setDate(new Date().toISOString().split("T")[0]);
     setSleep("");
     setHydration("");
@@ -52,10 +95,11 @@ export default function RecoveryJournalPage() {
     setNotes("");
   }
 
-  function handleClear() {
+  async function handleClear() {
     if (confirm("Clear all recovery journal entries?")) {
-      if (!user || !supabase) return;
-      supabase.from("recovery_entries").delete().eq("user_id", user.id).then(() => setEntries([]));
+      setEntries([]);
+      await clearLocalEntries("recovery_entries", ownerKey);
+      if (user && supabase) await supabase.from("recovery_entries").delete().eq("user_id", user.id);
     }
   }
 
@@ -142,7 +186,7 @@ export default function RecoveryJournalPage() {
       <section className="mt-10 rounded-3xl border border-slate-800/80 bg-slate-900/80 p-8 shadow-lg shadow-slate-950/10">
         <div className="flex items-center justify-between gap-4">
           <h3 className="text-2xl font-semibold text-white">Recent Recovery Notes</h3>
-          <p className="text-sm text-slate-400">Stored locally in your browser.</p>
+          <p className="text-sm text-slate-400">Saved on this device; account entries load when online.</p>
         </div>
         <div className="mt-6 space-y-4">
           {recent.length === 0 ? (

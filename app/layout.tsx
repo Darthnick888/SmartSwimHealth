@@ -1,10 +1,21 @@
 import "./globals.css";
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import Link from "next/link";
+import PwaRegister from "./pwa-register";
 
 export const metadata: Metadata = {
   title: "Smart Swim Health",
   description: "Track recovery, pain, and injury prevention for student athletes.",
+  manifest: "/manifest.json",
+  icons: {
+    apple: "/icons/icon-192.png"
+  }
+};
+
+export const viewport: Viewport = {
+  width: "device-width",
+  initialScale: 1,
+  themeColor: "#0f172a"
 };
 
 const navLinks = [
@@ -19,6 +30,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
   return (
     <html lang="en">
       <body className="bg-slate-950 text-slate-100">
+        <PwaRegister />
         <div className="min-h-screen bg-[radial-gradient(circle_at_top,_rgba(56,189,248,0.2),transparent_45%),linear-gradient(180deg,#0f172a_0%,#020617_100%)]">
           <header className="mx-auto max-w-7xl px-6 py-6 sm:px-10">
             <div className="flex flex-wrap items-center justify-between gap-4">
