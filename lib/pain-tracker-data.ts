@@ -105,6 +105,30 @@ export const stretchMedia: Record<string, StretchMedia> = {
   "child's pose": {
     src: "https://workoutguru.fit/wp-content/uploads/2023/10/child-pose-male-video-exercise-guide-tips-2-1536x864.jpg",
     alt: "Demonstration of child's pose"
+  },
+  "neck tilt": {
+    src: "https://samarpanphysioclinic.com/wp-content/uploads/2019/02/Neck-tilt-side-to-side.gif",
+    alt: "Animated demonstration of a neck tilt"
+  },
+  "neck rotation": {
+    src: "https://fitnessprogramer.com/wp-content/uploads/2021/07/Rotating-Neck-Stretch.gif",
+    alt: "Animated demonstration of neck rotation"
+  },
+  "chin tucks": {
+    src: "https://images.ctfassets.net/yixw23k2v6vo/39MBSncaS8H8Jpl4CLUDcZ/0a45e20d6313a125ccc094c790159d9a/CHIN_TUCK.jpg",
+    alt: "Demonstration of chin tucks"
+  },
+  "neck flexion": {
+    src: "https://bodyworksprime.com/wp-content/uploads/neck-flexion.jpg",
+    alt: "Demonstration of neck flexion"
+  },
+  "knee to chest stretch": {
+    src: "https://gymvisual.com/img/p/9/1/4/5/9145.gif",
+    alt: "Animated demonstration of a knee-to-chest stretch"
+  },
+  "cat-cow stretch": {
+    src: "https://media.tenor.com/LPwFzdwK9AEAAAAM/cat-cow-stretch.gif",
+    alt: "Animated demonstration of the cat-cow stretch"
   }
 };
 

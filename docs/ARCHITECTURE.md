@@ -17,6 +17,21 @@ both recommendations and causes from the selected location through the shared
 lookup functions. `lib/supabase/client.ts` is for browser components;
 `lib/supabase/server.ts` and root `proxy.ts` handle cookie-backed SSR sessions.
 
+## PWA and offline data
+
+The root layout emits the manifest, theme color, viewport, and Apple touch icon
+metadata and mounts `app/pwa-register.tsx`, which registers the root-scoped
+`public/sw.js` service worker. The worker precaches route HTML and the manifest,
+then caches same-origin Next.js assets and the ten known stretch images at
+runtime. Hashed build assets are not hard-coded because their names are
+generated during deployment; users should open each route once while online
+before relying on it offline.
+
+Pain and recovery entries are saved in IndexedDB under an account-specific key,
+with a localStorage fallback when IndexedDB is unavailable. The pages load the
+local cache at startup, merge online Supabase rows when available, save after
+changes, and request persistent browser storage.
+
 ## Contracts and invariants
 
 - Pain and journal entries belong to the signed-in Supabase user.

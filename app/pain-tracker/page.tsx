@@ -9,6 +9,13 @@ import {
   locationsList
 } from "../../lib/pain-tracker-data";
 import { createClient, isSupabaseConfigured } from "../../lib/supabase/client";
+import {
+  clearLocalEntries,
+  loadLocalEntries,
+  mergeLocalEntries,
+  requestPersistentStorage,
+  saveLocalEntries
+} from "../../lib/local-data";
 
 type PainEntry = {
   id: string;
@@ -24,16 +31,37 @@ export default function PainTrackerPage() {
   const [severity, setSeverity] = useState("Moderate");
   const [notes, setNotes] = useState("");
   const [user, setUser] = useState<{ id: string } | null>(null);
+  const [ownerKey, setOwnerKey] = useState("device");
   const supabase = useMemo(() => (isSupabaseConfigured ? createClient() : null), []);
 
   useEffect(() => {
     async function loadEntries() {
-      if (!supabase) return;
-      const { data: userData } = await supabase.auth.getUser();
-      setUser(userData.user ? { id: userData.user.id } : null);
-      if (!userData.user) return;
-      const { data } = await supabase.from("pain_entries").select("id,date,location,severity,notes").order("date", { ascending: false });
-      setEntries((data as PainEntry[] | null) ?? []);
+      await requestPersistentStorage();
+      if (!supabase) {
+        setEntries(await loadLocalEntries<PainEntry>("pain_entries", "device"));
+        return;
+      }
+
+      try {
+        const { data: userData } = await supabase.auth.getUser();
+        const nextUser = userData.user ? { id: userData.user.id } : null;
+        const nextOwnerKey = nextUser?.id ?? "device";
+        setUser(nextUser);
+        setOwnerKey(nextOwnerKey);
+
+        const localEntries = await loadLocalEntries<PainEntry>("pain_entries", nextOwnerKey);
+        setEntries(localEntries);
+        if (!nextUser) return;
+
+        const { data } = await supabase.from("pain_entries").select("id,date,location,severity,notes").order("date", { ascending: false });
+        const mergedEntries = mergeLocalEntries((data as PainEntry[] | null) ?? [], localEntries);
+        setEntries(mergedEntries);
+        await saveLocalEntries("pain_entries", nextOwnerKey, mergedEntries);
+      } catch {
+        setUser(null);
+        setOwnerKey("device");
+        setEntries(await loadLocalEntries<PainEntry>("pain_entries", "device"));
+      }
     }
     loadEntries();
   }, [supabase]);
@@ -42,19 +70,34 @@ export default function PainTrackerPage() {
 
   async function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!location.trim() || !user || !supabase) return;
+    if (!location.trim()) return;
 
-    const { data } = await supabase.from("pain_entries").insert({ user_id: user.id, location, severity, notes }).select("id,date,location,severity,notes").single();
-    if (data) setEntries((current) => [data as PainEntry, ...current]);
+    const localEntry: PainEntry = {
+      id: typeof crypto !== "undefined" && crypto.randomUUID ? crypto.randomUUID() : `${Date.now()}`,
+      date: new Date().toISOString(),
+      location,
+      severity,
+      notes
+    };
+    let nextEntries = [localEntry, ...entries];
+
+    if (user && supabase) {
+      const { data } = await supabase.from("pain_entries").insert({ user_id: user.id, location, severity, notes }).select("id,date,location,severity,notes").single();
+      if (data) nextEntries = [data as PainEntry, ...entries];
+    }
+
+    setEntries(nextEntries);
+    await saveLocalEntries("pain_entries", ownerKey, nextEntries);
     setLocation("");
     setSeverity("Moderate");
     setNotes("");
   }
 
-  function handleClear() {
+  async function handleClear() {
     if (confirm("Clear all pain tracker entries?")) {
-      if (!user || !supabase) return;
-      supabase.from("pain_entries").delete().eq("user_id", user.id).then(() => setEntries([]));
+      setEntries([]);
+      await clearLocalEntries("pain_entries", ownerKey);
+      if (user && supabase) await supabase.from("pain_entries").delete().eq("user_id", user.id);
     }
   }
 
@@ -190,7 +233,7 @@ export default function PainTrackerPage() {
       <section className="mt-10 rounded-3xl border border-slate-800/80 bg-slate-900/80 p-8 shadow-lg shadow-slate-950/10">
         <div className="flex items-center justify-between gap-4">
           <h3 className="text-2xl font-semibold text-white">Recent Pain Entries</h3>
-          <p className="text-sm text-slate-400">Stored in browser only.</p>
+          <p className="text-sm text-slate-400">Saved on this device; account entries load when online.</p>
         </div>
         <div className="mt-6 space-y-4">
           {recent.length === 0 ? (

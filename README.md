@@ -40,5 +40,6 @@ npm test
 ## Notes
 
 - Pain and recovery data are stored per account in Supabase with row-level security.
+- The installed PWA caches pain and recovery entries on the device for offline use.
 - Configure Supabase and Vercel using [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md).
 - The app uses Next.js, React, and Tailwind CSS.
